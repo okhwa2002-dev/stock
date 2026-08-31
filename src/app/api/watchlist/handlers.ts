@@ -6,14 +6,17 @@ import {
   removeFromWatchlist,
   reorderWatchlist,
 } from '../../../db/watchlist'
-import { inferMarket, normalizeSymbol } from '../../../lib/symbols'
-
-const ALLOWED_SYMBOL = /^[A-Z0-9.-]{1,12}$/
+import { describeError } from '../../../lib/log'
+import { ALLOWED_SYMBOL, inferMarket, normalizeSymbol } from '../../../lib/symbols'
 
 async function readJson(request: Request): Promise<unknown | undefined> {
   try {
     return await request.json()
-  } catch {
+  } catch (error) {
+    console.warn('[watchlist] 요청 본문을 JSON으로 읽지 못했습니다', {
+      method: request.method,
+      error: describeError(error),
+    })
     return undefined
   }
 }

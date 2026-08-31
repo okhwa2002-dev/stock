@@ -83,3 +83,42 @@ describe('normalizeKrxResponse', () => {
     expect(result.quote.price).toBe(71500)
   })
 })
+
+describe('normalizeKrxResponse 숫자 검증', () => {
+  function withValues(values: { clpr: string; vs: string; fltRt: string }): KrxResponse {
+    return {
+      response: {
+        header: { resultCode: '00', resultMsg: 'NORMAL SERVICE.' },
+        body: {
+          numOfRows: 1,
+          pageNo: 1,
+          totalCount: 1,
+          items: {
+            item: {
+              basDt: '20260828',
+              srtnCd: '005930',
+              isinCd: 'KR7005930003',
+              itmsNm: '삼성전자',
+              mrktCtg: 'KOSPI',
+              mkp: '70900',
+              hipr: '71800',
+              lopr: '70800',
+              trqu: '12345678',
+              ...values,
+            },
+          },
+        },
+      },
+    }
+  }
+
+  it('종가가 숫자로 읽히지 않으면 NaN 대신 upstream-error다', () => {
+    const result = normalizeKrxResponse('005930', withValues({ clpr: '71,500', vs: '800', fltRt: '1.13' }))
+    expect(result).toEqual({ ok: false, symbol: '005930', market: 'KR', reason: 'upstream-error' })
+  })
+
+  it('등락률이 숫자로 읽히지 않아도 upstream-error다', () => {
+    const result = normalizeKrxResponse('005930', withValues({ clpr: '71500', vs: '800', fltRt: '-' }))
+    expect(result).toEqual({ ok: false, symbol: '005930', market: 'KR', reason: 'upstream-error' })
+  })
+})

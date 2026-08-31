@@ -1,4 +1,5 @@
 import type { TtlCache } from '../lib/cache'
+import { describeError } from '../lib/log'
 import { symbolKey } from '../lib/symbols'
 import type { Market, Quote, QuoteResult } from '../lib/types'
 import type { ProviderResult, QuoteProvider } from '../providers/types'
@@ -77,7 +78,12 @@ export function createQuoteService(options: QuoteServiceOptions): QuoteService {
           let providerResults: ProviderResult[]
           try {
             providerResults = await options.providers[market].getQuotes(symbols)
-          } catch {
+          } catch (error) {
+            console.warn('[quote-service] Provider 호출이 예외로 실패했습니다', {
+              market,
+              symbols,
+              error: describeError(error),
+            })
             providerResults = symbols.map((symbol) => ({
               ok: false,
               symbol,

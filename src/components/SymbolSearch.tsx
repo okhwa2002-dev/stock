@@ -35,6 +35,12 @@ export function SymbolSearch() {
         aria-label="종목 검색"
       />
 
+      {search.error !== null && <p className="muted">{search.error.message}</p>}
+
+      {search.isSuccess && results.length === 0 && (
+        <p className="muted">검색 결과가 없습니다. 심볼 목록을 아직 받지 않았다면 npm run sync:symbols를 먼저 실행하세요.</p>
+      )}
+
       {results.length > 0 && (
         <ul>
           {results.map((record) => (

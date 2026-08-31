@@ -1,4 +1,5 @@
 import { mapWithConcurrency } from '../../lib/concurrency'
+import { describeError } from '../../lib/log'
 import type { ProviderResult, QuoteProvider } from '../types'
 import { normalizeKrxResponse, type KrxResponse } from './normalize'
 
@@ -50,11 +51,22 @@ export function createKrxDailyProvider(options: KrxDailyProviderOptions): QuoteP
         return { ok: false, symbol, market: 'KR', reason: 'rate-limited' }
       }
       if (!response.ok) {
+        // URL에는 serviceKey가 들어 있으므로 절대 로그에 남기지 않는다.
+        console.warn('[krx] 시세 요청이 실패 상태로 돌아왔습니다', {
+          symbol,
+          market: 'KR',
+          status: response.status,
+        })
         return { ok: false, symbol, market: 'KR', reason: 'upstream-error' }
       }
 
       return normalizeKrxResponse(symbol, (await response.json()) as KrxResponse)
-    } catch {
+    } catch (error) {
+      console.warn('[krx] 시세 요청 중 예외가 발생했습니다', {
+        symbol,
+        market: 'KR',
+        error: describeError(error),
+      })
       return { ok: false, symbol, market: 'KR', reason: 'upstream-error' }
     }
   }

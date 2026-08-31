@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { extractKrxItems, fetchKrxSymbols, normalizeFinnhubSymbols, normalizeKrxListedItems } from './sync-sources'
+import { extractKrxItems, fetchKrxSymbols, fetchUsSymbols, normalizeFinnhubSymbols, normalizeKrxListedItems } from './sync-sources'
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
@@ -157,5 +157,35 @@ describe('fetchKrxSymbols', () => {
     await fetchKrxSymbols({ serviceKey: 'k', fetchFn })
 
     expect(calls).toBe(2)
+  })
+})
+
+describe('fetchUsSymbols', () => {
+  it('API 키를 X-Finnhub-Token 헤더로 보내고 보통주만 남긴다', async () => {
+    const seen: { url: string; token: string | null }[] = []
+    const fetchFn = async (input: RequestInfo | URL, init?: RequestInit) => {
+      seen.push({
+        url: String(input),
+        token: new Headers(init?.headers).get('X-Finnhub-Token'),
+      })
+      return jsonResponse([
+        { symbol: 'AAPL', displaySymbol: 'AAPL', description: 'APPLE INC', type: 'Common Stock' },
+        { symbol: 'SPY', displaySymbol: 'SPY', description: 'SPDR S&P 500 ETF', type: 'ETP' },
+      ])
+    }
+
+    const result = await fetchUsSymbols({ apiKey: 'k', fetchFn: fetchFn as typeof fetch })
+
+    expect(seen[0]?.token).toBe('k')
+    // 키는 헤더로만 가고 쿼리스트링에는 들어가지 않는다.
+    expect(seen[0]?.url).not.toContain('token')
+    expect(seen[0]?.url).toContain('exchange=US')
+    expect(result).toEqual([{ symbol: 'AAPL', market: 'US', name: 'APPLE INC', nameEn: 'APPLE INC' }])
+  })
+
+  it('HTTP 오류는 상태 코드를 담은 에러로 바꾼다', async () => {
+    const fetchFn = async () => jsonResponse({ error: 'invalid api key' }, 401)
+
+    await expect(fetchUsSymbols({ apiKey: 'bad', fetchFn: fetchFn as typeof fetch })).rejects.toThrow(/401/)
   })
 })

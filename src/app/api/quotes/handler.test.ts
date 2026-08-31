@@ -124,9 +124,41 @@ describe('handleQuotesRequest', () => {
     expect(response.headers.get('Cache-Control')).toBe('no-store')
   })
 
-  it('오래된(stale) 값이 있으면 폴링 간격을 늘리라고 알린다', async () => {
+  it('realtime 시세가 오래됐으면(stale) 폴링 간격을 늘리라고 알린다', async () => {
     const service = serviceReturning([{ ok: true, quote: { ...quote('AAPL'), stale: true } }])
     const response = await handleQuotesRequest(new Request('http://localhost/api/quotes?symbols=AAPL'), service)
+
+    expect(response.headers.get('X-Poll-Interval-Ms')).toBe('60000')
+  })
+
+  it('전일 종가가 오래됐다고 해서 폴링을 늦추지는 않는다', async () => {
+    // 국내 API 장애 동안 국내 심볼은 매 폴링마다 stale이 된다.
+    // 그것 때문에 정상 동작하는 미국 realtime 폴링까지 느려지면 안 된다.
+    const stalePreviousClose: QuoteResult = {
+      ok: true,
+      quote: {
+        ...quote('005930'),
+        market: 'KR',
+        currency: 'KRW',
+        freshness: 'previous-close',
+        stale: true,
+      },
+    }
+    const service = serviceReturning([stalePreviousClose, { ok: true, quote: quote('AAPL') }])
+    const response = await handleQuotesRequest(
+      new Request('http://localhost/api/quotes?symbols=005930,AAPL'),
+      service,
+    )
+
+    expect(response.headers.get('X-Poll-Interval-Ms')).toBeNull()
+  })
+
+  it('국내 전일 종가가 rate-limited면 그때는 폴링을 늦춘다', async () => {
+    const service = serviceReturning([{ ok: false, symbol: '005930', market: 'KR', reason: 'rate-limited' }])
+    const response = await handleQuotesRequest(
+      new Request('http://localhost/api/quotes?symbols=005930'),
+      service,
+    )
 
     expect(response.headers.get('X-Poll-Interval-Ms')).toBe('60000')
   })

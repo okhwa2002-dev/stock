@@ -7,7 +7,11 @@ import { useWatchlist } from '../hooks/useWatchlist'
 import { useRemoveEntry, useReorderEntries } from '../hooks/useWatchlistMutations'
 import { QuoteRow } from './QuoteRow'
 
-function moveEntry(entries: WatchlistEntry[], fromId: number, toId: number): WatchlistEntry[] {
+/**
+ * 드래그 재정렬의 전체 로직. 드래그 제스처 자체는 여기서 검증할 수 없으므로
+ * 순수 함수로 떼어 두고 테스트한다. 옮길 것이 없으면 같은 배열 참조를 그대로 돌려준다.
+ */
+export function moveEntry(entries: WatchlistEntry[], fromId: number, toId: number): WatchlistEntry[] {
   const fromIndex = entries.findIndex((entry) => entry.id === fromId)
   const toIndex = entries.findIndex((entry) => entry.id === toId)
   if (fromIndex === -1 || toIndex === -1 || fromIndex === toIndex) return entries

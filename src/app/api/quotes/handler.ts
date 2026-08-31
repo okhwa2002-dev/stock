@@ -1,10 +1,12 @@
-import { inferMarket, normalizeSymbol, symbolKey } from '../../../lib/symbols'
+import { ALLOWED_SYMBOL, inferMarket, normalizeSymbol, symbolKey } from '../../../lib/symbols'
 import type { QuoteResult } from '../../../lib/types'
 import type { QuoteRequest, QuoteService } from '../../../services/quote-service'
 
 const MAX_SYMBOLS = 50
-const ALLOWED_SYMBOL = /^[A-Z0-9.-]{1,12}$/
-/** rate-limited가 섞이면 클라이언트에 이 간격으로 폴링을 늦추라고 알린다. */
+/**
+ * 최신성이 중요한 시세를 지금 받지 못하고 있을 때(shouldBackOff 참고)
+ * 클라이언트에 이 간격으로 폴링을 늦추라고 알린다.
+ */
 const BACKOFF_POLL_INTERVAL_MS = 60_000
 
 export type ParseSymbolsResult =
@@ -44,13 +46,21 @@ export function parseSymbolsParam(raw: string | null): ParseSymbolsResult {
 }
 
 /**
- * rate-limited 실패는 캐시된 값이 있으면 stale success로 바뀌어 돌아온다
- * (quote-service.ts의 toResult 참고). 그래서 폴링을 늦춰야 하는 신호는
- * 명시적인 rate-limited 실패뿐 아니라 stale 값에서도 찾아야 한다.
+ * 폴링을 늦추라는 신호는 "최신성이 중요한 시세를 지금 받지 못하고 있다"일 때만 보낸다.
+ *
+ * - 명시적인 rate-limited 실패
+ * - realtime 시세가 stale로 내려온 경우. rate-limited 실패는 캐시된 값이 있으면
+ *   stale success로 바뀌어 돌아오므로(quote-service.ts의 toResult 참고) 이 신호도 필요하다.
+ *
+ * previous-close 시세가 stale인 것은 폴링을 늦출 이유가 아니다. 국내 API 장애 동안
+ * 국내 심볼은 매 폴링마다 stale이 되는데(장애 중에는 캐시가 갱신되지 않는다),
+ * 그것으로 헤더를 세우면 정상 동작하는 미국 realtime 폴링까지 장애 내내 4배 느려진다.
  */
 function shouldBackOff(results: readonly QuoteResult[]): boolean {
-  return results.some(
-    (result) => (!result.ok && result.reason === 'rate-limited') || (result.ok && result.quote.stale),
+  return results.some((result) =>
+    result.ok
+      ? result.quote.stale && result.quote.freshness === 'realtime'
+      : result.reason === 'rate-limited',
   )
 }
 

@@ -4,6 +4,11 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import type { QuoteResult } from '../lib/types'
 
+/**
+ * 설계 문서 §6은 미국 캐시 TTL과 이 폴링 주기가 같아야 한다고 정한다.
+ * 서버 쪽 짝은 src/server/container.ts의 US_TTL_MS다. 클라이언트/서버 경계를 넘어
+ * 상수를 공유할 수 없으므로 한쪽을 바꾸면 다른 쪽도 같이 바꿔야 한다.
+ */
 const DEFAULT_POLL_MS = 15_000
 
 export function useQuotes(symbols: readonly string[]) {

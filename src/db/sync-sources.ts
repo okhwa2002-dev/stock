@@ -1,10 +1,13 @@
+// 이 모듈은 scripts/sync-symbol-master.ts에서 Node 타입 스트리핑으로 실행되므로
+// 값 import는 확장자를 붙여야 한다.
+import { KR_SHORT_CODE } from '../lib/symbols.ts'
+import { extractItems, type KrxEnvelope } from '../providers/krx/normalize.ts'
 import type { SymbolRecord } from './symbol-master'
 
 const KRX_LISTED_URL =
   'https://apis.data.go.kr/1160100/service/GetKrxListedInfoService/getItemInfo'
 const FINNHUB_SYMBOL_URL = 'https://finnhub.io/api/v1/stock/symbol'
 const KRX_PAGE_SIZE = 1000
-const KR_SHORT_CODE = /^\d{6}$/
 const MAX_PAGES = 100
 
 export type KrxListedItem = {
@@ -22,13 +25,9 @@ export type FinnhubSymbol = {
   type?: string
 }
 
+/** 시세 API와 같은 봉투를 쓰므로 아이템 타입만 바꿔 providers/krx/normalize의 파서를 재사용한다. */
 export function extractKrxItems(raw: unknown): KrxListedItem[] {
-  const body = (raw as { response?: { body?: { items?: { item?: unknown } | '' } } })?.response?.body
-  const items = body?.items
-  if (items === undefined || items === '') return []
-  const item = (items as { item?: unknown }).item
-  if (item === undefined) return []
-  return Array.isArray(item) ? (item as KrxListedItem[]) : [item as KrxListedItem]
+  return extractItems(raw as KrxEnvelope<KrxListedItem>)
 }
 
 export function normalizeKrxListedItems(raw: unknown): SymbolRecord[] {

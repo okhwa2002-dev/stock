@@ -72,15 +72,40 @@ describe('createQuoteService', () => {
 
     expect(results[0]?.ok && results[0].quote.symbol).toBe('005930')
     expect(results[1]?.ok && results[1].quote.symbol).toBe('AAPL')
+    // 갓 받아온 시세는 stale이 아니어야 한다. stale이면 모든 행에 갱신 실패가 뜨고
+    // 클라이언트 폴링이 영구히 60초로 늦춰진다.
+    expect(results[0]?.ok && results[0].quote.stale).toBe(false)
   })
 
   it('두 번째 호출은 캐시에서 답하고 Provider를 다시 부르지 않는다', async () => {
     const { service, us } = buildService()
 
     await service.getQuotes([{ symbol: 'AAPL', market: 'US' }])
-    await service.getQuotes([{ symbol: 'AAPL', market: 'US' }])
+    const results = await service.getQuotes([{ symbol: 'AAPL', market: 'US' }])
 
     expect(us.calls).toHaveLength(1)
+    // TTL 안의 캐시 히트도 stale이 아니다.
+    expect(results[0]?.ok && results[0].quote.stale).toBe(false)
+  })
+
+  it('한쪽 시장 Provider가 예외를 던져도 다른 시장 결과는 살아남는다', async () => {
+    const us: QuoteProvider = {
+      market: 'US',
+      getQuotes: async () => {
+        throw new Error('boom')
+      },
+    }
+    const kr = fakeProvider('KR', (symbols) => symbols.map((s) => okResult(s, 'KR', 70000, '삼성전자')))
+    const { service } = buildService({ providers: { US: us, KR: kr } })
+
+    const results = await service.getQuotes([
+      { symbol: 'AAPL', market: 'US' },
+      { symbol: '005930', market: 'KR' },
+    ])
+
+    expect(results[0]).toEqual({ ok: false, symbol: 'AAPL', market: 'US', reason: 'upstream-error' })
+    expect(results[1]?.ok && results[1].quote.price).toBe(70000)
+    expect(results[1]?.ok && results[1].quote.stale).toBe(false)
   })
 
   it('중복 심볼은 Provider에 한 번만 보내고 결과는 요청 수만큼 돌려준다', async () => {
