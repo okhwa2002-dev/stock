@@ -10,6 +10,7 @@ const SEED = [
   { symbol: '000660', market: 'KR' as const, name: 'SK하이닉스', nameEn: 'SK hynix' },
   { symbol: 'AAPL', market: 'US' as const, name: 'Apple Inc', nameEn: null },
   { symbol: 'AA', market: 'US' as const, name: 'Alcoa Corp', nameEn: null },
+  { symbol: 'ZZZ', market: 'US' as const, name: 'AAA Holdings', nameEn: null },
 ]
 
 beforeEach(() => {
@@ -81,5 +82,32 @@ describe('searchSymbols', () => {
 
   it('일치하는 게 없으면 빈 배열이다', () => {
     expect(searchSymbols(db, 'zzzzz')).toEqual([])
+  })
+
+  it('정확 일치 → 접두사 일치 → 이름 일치 순으로 정렬한다', () => {
+    // 'AAA Holdings'는 이름순으로는 가장 앞이지만 이름 일치(tier 2)라 맨 뒤여야 한다.
+    const results = searchSymbols(db, 'AA')
+
+    expect(results.map((r) => r.symbol)).toEqual(['AA', 'AAPL', 'ZZZ'])
+  })
+
+  it('저장된 값과 대소문자가 달라도 영문 이름으로 찾는다', () => {
+    // 'SK hynix'로 저장돼 있고 대문자로 검색한다.
+    const results = searchSymbols(db, 'HYNIX')
+
+    expect(results.map((r) => r.symbol)).toContain('000660')
+  })
+
+  it('소문자로 검색해도 대문자로 시작하는 영문 이름을 찾는다', () => {
+    // 'Samsung Electronics'로 저장돼 있고 소문자로 검색한다.
+    const results = searchSymbols(db, 'samsung')
+
+    expect(results.map((r) => r.symbol).sort()).toEqual(['005930', '005935'])
+  })
+
+  it('nameEn이 null인 종목도 name으로 찾을 수 있다', () => {
+    const results = searchSymbols(db, 'Alcoa')
+
+    expect(results.map((r) => r.symbol)).toEqual(['AA'])
   })
 })
