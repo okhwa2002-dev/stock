@@ -1,4 +1,5 @@
 import { inferMarket, normalizeSymbol, symbolKey } from '../../../lib/symbols'
+import type { QuoteResult } from '../../../lib/types'
 import type { QuoteRequest, QuoteService } from '../../../services/quote-service'
 
 const MAX_SYMBOLS = 50
@@ -42,17 +43,29 @@ export function parseSymbolsParam(raw: string | null): ParseSymbolsResult {
   return { ok: true, requests }
 }
 
+/**
+ * rate-limited 실패는 캐시된 값이 있으면 stale success로 바뀌어 돌아온다
+ * (quote-service.ts의 toResult 참고). 그래서 폴링을 늦춰야 하는 신호는
+ * 명시적인 rate-limited 실패뿐 아니라 stale 값에서도 찾아야 한다.
+ */
+function shouldBackOff(results: readonly QuoteResult[]): boolean {
+  return results.some(
+    (result) => (!result.ok && result.reason === 'rate-limited') || (result.ok && result.quote.stale),
+  )
+}
+
 export async function handleQuotesRequest(request: Request, service: QuoteService): Promise<Response> {
   const parsed = parseSymbolsParam(new URL(request.url).searchParams.get('symbols'))
 
+  const headers = new Headers({ 'Cache-Control': 'no-store' })
+
   if (!parsed.ok) {
-    return Response.json({ error: parsed.error }, { status: 400 })
+    return Response.json({ error: parsed.error }, { status: 400, headers })
   }
 
   const results = await service.getQuotes(parsed.requests)
 
-  const headers = new Headers({ 'Cache-Control': 'no-store' })
-  if (results.some((result) => !result.ok && result.reason === 'rate-limited')) {
+  if (shouldBackOff(results)) {
     headers.set('X-Poll-Interval-Ms', String(BACKOFF_POLL_INTERVAL_MS))
   }
 

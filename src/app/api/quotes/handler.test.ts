@@ -115,4 +115,26 @@ describe('handleQuotesRequest', () => {
 
     expect(response.headers.get('X-Poll-Interval-Ms')).toBeNull()
   })
+
+  it('400 응답에도 캐시하지 않도록 헤더를 붙인다', async () => {
+    const service = serviceReturning([])
+    const response = await handleQuotesRequest(new Request('http://localhost/api/quotes'), service)
+
+    expect(response.status).toBe(400)
+    expect(response.headers.get('Cache-Control')).toBe('no-store')
+  })
+
+  it('오래된(stale) 값이 있으면 폴링 간격을 늘리라고 알린다', async () => {
+    const service = serviceReturning([{ ok: true, quote: { ...quote('AAPL'), stale: true } }])
+    const response = await handleQuotesRequest(new Request('http://localhost/api/quotes?symbols=AAPL'), service)
+
+    expect(response.headers.get('X-Poll-Interval-Ms')).toBe('60000')
+  })
+
+  it('최신 값만 있으면 폴링 헤더를 붙이지 않는다', async () => {
+    const service = serviceReturning([{ ok: true, quote: { ...quote('AAPL'), stale: false } }])
+    const response = await handleQuotesRequest(new Request('http://localhost/api/quotes?symbols=AAPL'), service)
+
+    expect(response.headers.get('X-Poll-Interval-Ms')).toBeNull()
+  })
 })
