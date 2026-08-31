@@ -98,4 +98,23 @@ describe('reorderWatchlist', () => {
 
     expect(listWatchlist(db).map((e) => e.symbol)).toEqual(['MSFT', 'AAPL'])
   })
+
+  it('일부 id만 넘기면 나머지는 기존 상대 순서를 유지한 채 뒤로 붙는다', () => {
+    addToWatchlist(db, { symbol: 'AAPL', market: 'US' })
+    addToWatchlist(db, { symbol: 'MSFT', market: 'US' })
+    const c = addToWatchlist(db, { symbol: 'NVDA', market: 'US' })
+
+    reorderWatchlist(db, [c.id])
+
+    expect(listWatchlist(db).map((e) => e.symbol)).toEqual(['NVDA', 'AAPL', 'MSFT'])
+  })
+
+  it('중복된 id는 한 번만 적용된다', () => {
+    const a = addToWatchlist(db, { symbol: 'AAPL', market: 'US' })
+    const b = addToWatchlist(db, { symbol: 'MSFT', market: 'US' })
+
+    reorderWatchlist(db, [b.id, b.id, a.id])
+
+    expect(listWatchlist(db).map((e) => e.symbol)).toEqual(['MSFT', 'AAPL'])
+  })
 })

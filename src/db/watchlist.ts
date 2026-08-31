@@ -72,7 +72,27 @@ export function removeFromWatchlist(db: Db, id: number): boolean {
 
 export function reorderWatchlist(db: Db, orderedIds: readonly number[]): void {
   db.transaction((tx) => {
-    orderedIds.forEach((id, index) => {
+    const current = tx
+      .select({ id: watchlist.id })
+      .from(watchlist)
+      .orderBy(asc(watchlist.sortOrder), asc(watchlist.id))
+      .all()
+
+    const currentIds = current.map((row) => row.id)
+    const existingIds = new Set(currentIds)
+
+    const deduped: number[] = []
+    const seen = new Set<number>()
+    for (const id of orderedIds) {
+      if (!existingIds.has(id) || seen.has(id)) continue
+      seen.add(id)
+      deduped.push(id)
+    }
+
+    const remaining = currentIds.filter((id) => !seen.has(id))
+    const finalOrder = [...deduped, ...remaining]
+
+    finalOrder.forEach((id, index) => {
       tx.update(watchlist).set({ sortOrder: index }).where(eq(watchlist.id, id)).run()
     })
   })
