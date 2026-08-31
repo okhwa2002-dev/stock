@@ -1,11 +1,30 @@
 'use client'
 
+import { useState } from 'react'
+import type { WatchlistEntry } from '../db/watchlist'
 import { useQuotes } from '../hooks/useQuotes'
 import { useWatchlist } from '../hooks/useWatchlist'
+import { useRemoveEntry, useReorderEntries } from '../hooks/useWatchlistMutations'
 import { QuoteRow } from './QuoteRow'
+
+function moveEntry(entries: WatchlistEntry[], fromId: number, toId: number): WatchlistEntry[] {
+  const fromIndex = entries.findIndex((entry) => entry.id === fromId)
+  const toIndex = entries.findIndex((entry) => entry.id === toId)
+  if (fromIndex === -1 || toIndex === -1 || fromIndex === toIndex) return entries
+
+  const next = [...entries]
+  const [moved] = next.splice(fromIndex, 1)
+  if (moved === undefined) return entries
+  next.splice(toIndex, 0, moved)
+  return next
+}
 
 export function WatchlistTable() {
   const watchlist = useWatchlist()
+  const removeEntry = useRemoveEntry()
+  const reorderEntries = useReorderEntries()
+  const [draggingId, setDraggingId] = useState<number | null>(null)
+
   const entries = watchlist.data ?? []
   const { results, error } = useQuotes(entries.map((entry) => entry.symbol))
 
@@ -23,6 +42,7 @@ export function WatchlistTable() {
       <table>
         <thead>
           <tr>
+            <th />
             <th>종목</th>
             <th>코드</th>
             <th>현재가</th>
@@ -33,12 +53,38 @@ export function WatchlistTable() {
         </thead>
         <tbody>
           {entries.map((entry) => (
-            <tr key={entry.id}>
+            <tr
+              key={entry.id}
+              className={draggingId === entry.id ? 'row-dragging' : undefined}
+              draggable
+              onDragStart={() => setDraggingId(entry.id)}
+              onDragEnd={() => setDraggingId(null)}
+              onDragOver={(event) => event.preventDefault()}
+              onDrop={() => {
+                if (draggingId === null) return
+                const reordered = moveEntry(entries, draggingId, entry.id)
+                setDraggingId(null)
+                if (reordered !== entries) {
+                  reorderEntries.mutate(reordered.map((item) => item.id))
+                }
+              }}
+            >
+              <td className="drag-handle" aria-hidden="true">⠿</td>
               <QuoteRow
                 symbol={entry.symbol}
                 fallbackName={entry.name}
                 result={bySymbol.get(entry.symbol)}
                 hasError={error !== null}
+                actions={
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label={`${entry.name} 삭제`}
+                    onClick={() => removeEntry.mutate(entry.id)}
+                  >
+                    ✕
+                  </button>
+                }
               />
             </tr>
           ))}

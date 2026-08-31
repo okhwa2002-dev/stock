@@ -13,6 +13,7 @@ export function useQuotes(symbols: readonly string[]) {
     queryKey: ['quotes', [...symbols].sort()],
     enabled: symbols.length > 0,
     refetchInterval: pollIntervalMs,
+    placeholderData: (previous) => previous,
     queryFn: async () => {
       const params = new URLSearchParams({ symbols: symbols.join(',') })
       const response = await fetch(`/api/quotes?${params.toString()}`)
