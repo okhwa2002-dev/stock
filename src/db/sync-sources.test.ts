@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest'
+import { normalizeFinnhubSymbols, normalizeKrxListedItems } from './sync-sources'
+
+describe('normalizeKrxListedItems', () => {
+  it('상장종목 응답을 SymbolRecord로 바꾼다', () => {
+    const raw = {
+      response: {
+        header: { resultCode: '00' },
+        body: {
+          totalCount: 2,
+          items: {
+            item: [
+              { srtnCd: '005930', isinCd: 'KR7005930003', itmsNm: '삼성전자', corpNm: '삼성전자주식회사', mrktCtg: 'KOSPI' },
+              { srtnCd: '000660', isinCd: 'KR7000660001', itmsNm: 'SK하이닉스', corpNm: '에스케이하이닉스', mrktCtg: 'KOSPI' },
+            ],
+          },
+        },
+      },
+    }
+
+    expect(normalizeKrxListedItems(raw)).toEqual([
+      { symbol: '005930', market: 'KR', name: '삼성전자', nameEn: null },
+      { symbol: '000660', market: 'KR', name: 'SK하이닉스', nameEn: null },
+    ])
+  })
+
+  it('6자리 단축코드가 아닌 항목은 버린다', () => {
+    const raw = {
+      response: {
+        header: { resultCode: '00' },
+        body: { totalCount: 1, items: { item: [{ srtnCd: 'K12345678', itmsNm: '이상한종목', mrktCtg: 'KOSPI' }] } },
+      },
+    }
+
+    expect(normalizeKrxListedItems(raw)).toEqual([])
+  })
+
+  it('결과가 없으면 빈 배열이다', () => {
+    const raw = { response: { header: { resultCode: '00' }, body: { totalCount: 0, items: '' } } }
+
+    expect(normalizeKrxListedItems(raw)).toEqual([])
+  })
+})
+
+describe('normalizeFinnhubSymbols', () => {
+  it('보통주만 남기고 SymbolRecord로 바꾼다', () => {
+    const raw = [
+      { symbol: 'AAPL', displaySymbol: 'AAPL', description: 'APPLE INC', type: 'Common Stock' },
+      { symbol: 'SPY', displaySymbol: 'SPY', description: 'SPDR S&P 500 ETF', type: 'ETP' },
+      { symbol: 'MSFT', displaySymbol: 'MSFT', description: 'MICROSOFT CORP', type: 'Common Stock' },
+    ]
+
+    expect(normalizeFinnhubSymbols(raw)).toEqual([
+      { symbol: 'AAPL', market: 'US', name: 'APPLE INC', nameEn: 'APPLE INC' },
+      { symbol: 'MSFT', market: 'US', name: 'MICROSOFT CORP', nameEn: 'MICROSOFT CORP' },
+    ])
+  })
+
+  it('설명이 비어 있으면 심볼을 이름으로 쓴다', () => {
+    const raw = [{ symbol: 'ZZZZ', displaySymbol: 'ZZZZ', description: '', type: 'Common Stock' }]
+
+    expect(normalizeFinnhubSymbols(raw)[0]?.name).toBe('ZZZZ')
+  })
+
+  it('배열이 아니면 빈 배열이다', () => {
+    expect(normalizeFinnhubSymbols({ error: 'nope' })).toEqual([])
+  })
+})

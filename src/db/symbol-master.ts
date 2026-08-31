@@ -1,7 +1,7 @@
 import { and, asc, eq, like, or, sql } from 'drizzle-orm'
 import type { Market } from '../lib/types'
 import type { Db } from './client'
-import { symbolMaster } from './schema'
+import { symbolMaster } from './schema.ts'
 
 export type SymbolRecord = {
   symbol: string
