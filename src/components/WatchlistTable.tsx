@@ -57,7 +57,13 @@ export function WatchlistTable() {
               key={entry.id}
               className={draggingId === entry.id ? 'row-dragging' : undefined}
               draggable
-              onDragStart={() => setDraggingId(entry.id)}
+              onDragStart={(event) => {
+                // Firefox will not start a drag unless dataTransfer carries something.
+                // The value is never read back — onDrop uses draggingId from state.
+                event.dataTransfer.setData('text/plain', String(entry.id))
+                event.dataTransfer.effectAllowed = 'move'
+                setDraggingId(entry.id)
+              }}
               onDragEnd={() => setDraggingId(null)}
               onDragOver={(event) => event.preventDefault()}
               onDrop={() => {
