@@ -34,7 +34,12 @@ export function WatchlistTable() {
         <tbody>
           {entries.map((entry) => (
             <tr key={entry.id}>
-              <QuoteRow symbol={entry.symbol} fallbackName={entry.name} result={bySymbol.get(entry.symbol)} />
+              <QuoteRow
+                symbol={entry.symbol}
+                fallbackName={entry.name}
+                result={bySymbol.get(entry.symbol)}
+                hasError={error !== null}
+              />
             </tr>
           ))}
         </tbody>

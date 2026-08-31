@@ -9,23 +9,29 @@ const FAILURE_MESSAGE = {
   'upstream-error': '시세 조회 실패',
 } as const
 
+export function placeholderMessage(hasError: boolean): string {
+  return hasError ? '시세 갱신 실패' : '불러오는 중…'
+}
+
 export function QuoteRow({
   symbol,
   fallbackName,
   result,
   actions,
+  hasError,
 }: {
   symbol: string
   fallbackName: string
   result: QuoteResult | undefined
   actions?: ReactNode
+  hasError?: boolean
 }) {
   if (result === undefined) {
     return (
       <>
         <td>{fallbackName}</td>
         <td className="muted">{symbol}</td>
-        <td colSpan={3} className="muted">불러오는 중…</td>
+        <td colSpan={3} className="muted">{placeholderMessage(hasError ?? false)}</td>
         <td>{actions}</td>
       </>
     )
