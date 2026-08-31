@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { normalizeFinnhubSymbols, normalizeKrxListedItems } from './sync-sources'
+import { extractKrxItems, fetchKrxSymbols, normalizeFinnhubSymbols, normalizeKrxListedItems } from './sync-sources'
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
+}
 
 describe('normalizeKrxListedItems', () => {
   it('상장종목 응답을 SymbolRecord로 바꾼다', () => {
@@ -64,5 +68,94 @@ describe('normalizeFinnhubSymbols', () => {
 
   it('배열이 아니면 빈 배열이다', () => {
     expect(normalizeFinnhubSymbols({ error: 'nope' })).toEqual([])
+  })
+})
+
+describe('extractKrxItems', () => {
+  it('item이 단일 객체여도 배열로 감싼다', () => {
+    const raw = {
+      response: {
+        header: { resultCode: '00' },
+        body: { totalCount: 1, items: { item: { srtnCd: '005930', itmsNm: '삼성전자' } } },
+      },
+    }
+
+    expect(extractKrxItems(raw)).toEqual([{ srtnCd: '005930', itmsNm: '삼성전자' }])
+  })
+})
+
+describe('fetchKrxSymbols', () => {
+  it('페이지 중간에 resultCode가 00이 아니면 부분 결과 없이 실패한다', async () => {
+    let calls = 0
+    const fetchFn = async () => {
+      calls += 1
+      if (calls === 1) {
+        return jsonResponse({
+          response: {
+            header: { resultCode: '00' },
+            body: {
+              totalCount: 1500,
+              items: { item: [{ srtnCd: '005930', itmsNm: '삼성전자', mrktCtg: 'KOSPI' }] },
+            },
+          },
+        })
+      }
+      return jsonResponse({
+        response: { header: { resultCode: '22', resultMsg: 'LIMITED NUMBER OF SERVICE REQUESTS EXCEEDS ERROR.' } },
+      })
+    }
+
+    await expect(fetchKrxSymbols({ serviceKey: 'k', fetchFn })).rejects.toThrow(/22/)
+  })
+
+  it('정규화 후 전부 걸러지는 페이지가 있어도 다음 페이지를 계속 읽는다', async () => {
+    let calls = 0
+    const fetchFn = async () => {
+      calls += 1
+      if (calls === 1) {
+        return jsonResponse({
+          response: {
+            header: { resultCode: '00' },
+            body: {
+              totalCount: 1500,
+              items: { item: [{ srtnCd: 'K12345678', itmsNm: '이상한종목', mrktCtg: 'KOSPI' }] },
+            },
+          },
+        })
+      }
+      return jsonResponse({
+        response: {
+          header: { resultCode: '00' },
+          body: {
+            totalCount: 1500,
+            items: { item: [{ srtnCd: '005930', itmsNm: '삼성전자', mrktCtg: 'KOSPI' }] },
+          },
+        },
+      })
+    }
+
+    const result = await fetchKrxSymbols({ serviceKey: 'k', fetchFn })
+
+    expect(result).toEqual([{ symbol: '005930', market: 'KR', name: '삼성전자', nameEn: null }])
+  })
+
+  it('totalCount를 채우면 더 이상 요청하지 않는다', async () => {
+    let calls = 0
+    const fetchFn = async () => {
+      calls += 1
+      return jsonResponse({
+        response: {
+          header: { resultCode: '00' },
+          body: {
+            totalCount: 1500,
+            items: { item: [{ srtnCd: '005930', itmsNm: '삼성전자', mrktCtg: 'KOSPI' }] },
+          },
+        },
+      })
+    }
+
+    await fetchKrxSymbols({ serviceKey: 'k', fetchFn })
+
+    expect(calls).toBe(2)
   })
 })
